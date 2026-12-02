@@ -1444,5 +1444,17 @@ window.HPOS_FR = /*BEGIN*/{
 "قائمة المصروفات": "Liste des dépenses",
 "الحطب (آخر 3 أشهر)": "Bois (3 derniers mois)",
 "لا مشتريات حطب في آخر 3 أشهر": "Aucun achat de bois ces 3 derniers mois",
-"يظهر بعد تحديث الجهاز إلى آخر نسخة.": "Visible après la mise à jour du poste vers la dernière version."
+"يظهر بعد تحديث الجهاز إلى آخر نسخة.": "Visible après la mise à jour du poste vers la dernière version.",
+"سجل الزكاة للسنة": "Historique de la zakat de l’année",
+"الأيام": "Jours",
+"الأيام المتبقية فقط": "Jours restants seulement",
+"ضع علامة على اليوم بعد إفراز زكاته. يُحفظ فوراً. اليوم الحالي يُفرز ابتداءً من الغد.": "Cochez un jour après avoir mis sa zakat de côté. Enregistré aussitôt. Le jour en cours se coche à partir de demain.",
+"أُفرز": "Mis de côté",
+"أيام متبقية": "Jours restants",
+"يُفرز غداً": "à partir de demain",
+"لم يُفرز": "non mis de côté",
+"أُفرزت كلها": "tout est mis de côté",
+"✅ أُفرزت زكاة كل أيام هذه السنة.": "✅ La zakat de tous les jours de cette année est mise de côté.",
+"لا توجد مبيعات في هذه السنة.": "Aucune vente cette année.",
+"تُفرز زكاة اليوم ابتداءً من الغد": "La zakat du jour se met de côté à partir de demain"
 }/*END*/;

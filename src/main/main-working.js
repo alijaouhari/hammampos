@@ -1166,8 +1166,10 @@ ipcMain.handle('storage:setZakatDay', (event, date, setAside) => {
 ipcMain.handle('storage:getZakatSetAsideDates', () => {
   return storage.getZakatSetAsideDates();
 });
-ipcMain.handle('storage:getZakatDaysHistory', () => {
-  return storage.getZakatDaysHistory();
+ipcMain.handle('storage:getZakatYears', () => storage.getZakatYears());
+ipcMain.handle('storage:getZakatRemaining', (event, from, to) => storage.getZakatRemaining(from, to));
+ipcMain.handle('storage:getZakatDaysHistory', (event, year) => {
+  return storage.getZakatDaysHistory(year || null);
 });
 
 // Day status operations

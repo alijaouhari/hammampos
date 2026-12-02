@@ -318,6 +318,18 @@ class StorageManager {
       set_aside INTEGER NOT NULL DEFAULT 0,
       set_aside_at TEXT
     )`);
+    // amount = the zakat that was set aside when the day was ticked. If the day's zakat
+    // later grows (a late ticket), the difference shows as still owed.
+    try { this.db.run('ALTER TABLE zakat_days ADD COLUMN amount REAL'); } catch (_) { /* exists */ }
+    // Days ticked before this column existed: the amount is what the day's tickets came
+    // to at the moment of the tick (a day ticked while still selling keeps its remainder).
+    try {
+      this.db.run(`UPDATE zakat_days SET amount = ROUND(0.025 * (
+          SELECT COALESCE(SUM(t.price), 0) FROM tickets t
+          WHERE t.date = zakat_days.date AND t.refunded_at IS NULL
+            AND (zakat_days.set_aside_at IS NULL OR t.timestamp <= replace(substr(zakat_days.set_aside_at, 1, 19), 'T', ' '))), 2)
+        WHERE set_aside = 1 AND amount IS NULL`);
+    } catch (_) { /* tickets table not ready on a brand new database */ }
 
     this.db.run(`CREATE INDEX IF NOT EXISTS idx_tickets_date ON tickets(date)`);
     this.db.run(`CREATE INDEX IF NOT EXISTS idx_tickets_year ON tickets(year)`);
@@ -1167,14 +1179,28 @@ class StorageManager {
    * never touches cash, collections or any financial total.
    */
   setZakatDay(date, setAside) {
-    const flag = setAside ? 1 : 0;
+    const d = String(date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { success: false, error: 'تاريخ غير صالح' };
+    // A day can only be set aside once it is over (its income is final).
+    if (setAside && d >= this.zakatToday()) return { success: false, error: 'تُفرز زكاة اليوم ابتداءً من الغد' };
+    const amount = setAside ? this.zakatOfDay(d) : null;
     const at = setAside ? new Date().toISOString() : null;
     this.db.run(`
-      INSERT INTO zakat_days (date, set_aside, set_aside_at) VALUES (?, ?, ?)
-      ON CONFLICT(date) DO UPDATE SET set_aside = excluded.set_aside, set_aside_at = excluded.set_aside_at
-    `, [date, flag, at]);
+      INSERT INTO zakat_days (date, set_aside, set_aside_at, amount) VALUES (?, ?, ?, ?)
+      ON CONFLICT(date) DO UPDATE SET set_aside = excluded.set_aside, set_aside_at = excluded.set_aside_at, amount = excluded.amount
+    `, [d, setAside ? 1 : 0, at, amount]);
+    this.logAudit('UPDATE', 'zakat_days', null, `${d} → ${setAside ? 'set aside ' + amount : 'not set aside'}`);
     this.save();
-    return { success: true };
+    return { success: true, amount };
+  }
+
+  /** Today as the tickets record it (same clock as createTicket). */
+  zakatToday() { return new Date().toISOString().split('T')[0]; }
+
+  /** 2.5% of a day's ticket income (refunds excluded). */
+  zakatOfDay(date) {
+    const r = this.db.exec('SELECT COALESCE(SUM(price), 0) FROM tickets WHERE date = ? AND refunded_at IS NULL', [date]);
+    return Math.round((r[0] ? r[0].values[0][0] : 0) * 0.025 * 100) / 100;
   }
 
   /** Dates (YYYY-MM-DD) whose Zakat has been marked as set aside. */
@@ -1183,27 +1209,44 @@ class StorageManager {
     return r[0] ? r[0].values.map(row => row[0]) : [];
   }
 
+  /** Zakat still owed (not set aside, or the part added after a tick) for a date range. */
+  getZakatRemaining(from, to) {
+    return Math.round(this.getZakatDaysHistory().filter(d => d.date >= from && d.date <= to)
+      .reduce((a, d) => a + d.remaining, 0) * 100) / 100;
+  }
+
   /**
    * Every day that had ticket income, newest first, with its Zakat (2.5% of income)
    * and whether it was set aside. Days with no income have no Zakat and are omitted.
    */
-  getZakatDaysHistory() {
+  getZakatDaysHistory(year = null) {
+    const today = this.zakatToday();
     const r = this.db.exec(`
-      SELECT t.date, SUM(t.price) AS revenue, COALESCE(z.set_aside, 0) AS set_aside
+      SELECT t.date, SUM(t.price) AS revenue, COALESCE(z.set_aside, 0) AS set_aside, z.amount
       FROM tickets t
       LEFT JOIN zakat_days z ON z.date = t.date
-      WHERE t.refunded_at IS NULL
+      WHERE t.refunded_at IS NULL ${year ? "AND substr(t.date, 1, 4) = ?" : ''}
       GROUP BY t.date
       HAVING SUM(t.price) > 0
       ORDER BY t.date DESC
-    `);
+    `, year ? [String(year)] : []);
     if (!r[0]) return [];
-    return r[0].values.map(row => ({
-      date: row[0],
-      revenue: row[1],
-      zakat: Math.round(row[1] * 0.025 * 100) / 100,
-      set_aside: row[2]
-    }));
+    const r2 = (n) => Math.round(n * 100) / 100;
+    return r[0].values.map(([date, revenue, setAside, amount]) => {
+      const zakat = r2(revenue * 0.025);
+      const aside = setAside ? r2(amount == null ? zakat : amount) : 0;
+      const remaining = r2(Math.max(0, zakat - aside));
+      // done = set aside in full; partial = ticked, but the day's zakat grew afterwards
+      const status = !setAside ? 'none' : (remaining > 0.004 ? 'partial' : 'done');
+      return { date, revenue, zakat, set_aside: setAside ? 1 : 0, aside, remaining: status === 'done' ? 0 : (status === 'none' ? zakat : remaining),
+        status, canTick: date < today, today: date === today };
+    });
+  }
+
+  /** Years that have ticket income, newest first. */
+  getZakatYears() {
+    const r = this.db.exec("SELECT DISTINCT substr(date, 1, 4) FROM tickets WHERE refunded_at IS NULL ORDER BY 1 DESC");
+    return r[0] ? r[0].values.map(v => v[0]) : [];
   }
 
   /**
