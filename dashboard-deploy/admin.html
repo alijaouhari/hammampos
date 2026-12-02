@@ -2,7 +2,7 @@
 <!-- HammamPOS - Copyright (c) 2024-2026 Ali Jaouhari. All rights reserved. -->
 <html lang="ar" dir="rtl">
 <head>
-<!-- Remote admin panel built from HammamPOS v2.8.45 -->
+<!-- Remote admin panel built from HammamPOS v2.8.46 -->
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -159,7 +159,7 @@ module.exports = {
 };
 
 return module.exports; })();</script>
-<script src="remote-shim.js?v=2.8.45"></script>
+<script src="remote-shim.js?v=2.8.46"></script>
 
     <script>
 /**
@@ -1608,7 +1608,19 @@ window.HPOS_FR = /*BEGIN*/{
 "قائمة المصروفات": "Liste des dépenses",
 "الحطب (آخر 3 أشهر)": "Bois (3 derniers mois)",
 "لا مشتريات حطب في آخر 3 أشهر": "Aucun achat de bois ces 3 derniers mois",
-"يظهر بعد تحديث الجهاز إلى آخر نسخة.": "Visible après la mise à jour du poste vers la dernière version."
+"يظهر بعد تحديث الجهاز إلى آخر نسخة.": "Visible après la mise à jour du poste vers la dernière version.",
+"سجل الزكاة للسنة": "Historique de la zakat de l’année",
+"الأيام": "Jours",
+"الأيام المتبقية فقط": "Jours restants seulement",
+"ضع علامة على اليوم بعد إفراز زكاته. يُحفظ فوراً. اليوم الحالي يُفرز ابتداءً من الغد.": "Cochez un jour après avoir mis sa zakat de côté. Enregistré aussitôt. Le jour en cours se coche à partir de demain.",
+"أُفرز": "Mis de côté",
+"أيام متبقية": "Jours restants",
+"يُفرز غداً": "à partir de demain",
+"لم يُفرز": "non mis de côté",
+"أُفرزت كلها": "tout est mis de côté",
+"✅ أُفرزت زكاة كل أيام هذه السنة.": "✅ La zakat de tous les jours de cette année est mise de côté.",
+"لا توجد مبيعات في هذه السنة.": "Aucune vente cette année.",
+"تُفرز زكاة اليوم ابتداءً من الغد": "La zakat du jour se met de côté à partir de demain"
 }/*END*/;
 
 </script>
@@ -2027,6 +2039,16 @@ window.HPOS_FR = /*BEGIN*/{
             z-index: 20;
             box-shadow: inset 0 -2px 0 #9ca3af;
         }
+        /* Month totals stay visible at the bottom, just above the cash bar
+           (--cashbar-h is set from JS); in the admin panel there is no cash bar. */
+        .summary-table tfoot td {
+            position: sticky;
+            bottom: var(--cashbar-h, 0px);
+            z-index: 20;
+            background: #e5e7eb;
+            box-shadow: inset 0 2px 0 #9ca3af;
+        }
+        #admin-daily-ledger-table tfoot td { bottom: 0; }
 
         /* Month navigation above the daily ledger */
         .month-nav {
@@ -4875,10 +4897,24 @@ window.HPOS_FR = /*BEGIN*/{
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
-                <div class="settings-section" style="margin-top: 1rem; border-top: none; padding-top: 0;">
-                    <h4 style="margin-bottom: 0.5rem;">سجل الزكاة (حسب دخل كل يوم)</h4>
+                <div class="settings-section" data-autosave style="margin-top: 1rem; border-top: none; padding-top: 0;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+                        <h4 style="margin:0;">سجل الزكاة للسنة</h4>
+                        <select id="zakat-year" onchange="loadZakatHistory()" style="width:auto; padding:0.3rem 0.6rem;"></select>
+                    </div>
+                    <div id="zakat-year-container"></div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin:0.75rem 0 0.4rem;">
+                        <h4 style="margin:0;">الأيام</h4>
+                        <label style="display:inline-flex; align-items:center; gap:0.4rem; font-size:0.85rem; cursor:pointer;">
+                            <input type="checkbox" id="zakat-only-left" checked onchange="loadZakatHistory()" style="width:auto; margin:0;"> الأيام المتبقية فقط
+                        </label>
+                    </div>
+                    <p style="color:#6b7280; font-size:0.8rem; margin:0 0 0.4rem;">ضع علامة على اليوم بعد إفراز زكاته. يُحفظ فوراً. اليوم الحالي يُفرز ابتداءً من الغد.</p>
                     <div id="zakat-history-container" style="max-height: 260px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 6px; padding: 0.5rem;">
                         <div style="padding: 1rem; text-align: center; color: #6b7280; font-size: 0.85rem;">جاري التحميل...</div>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; margin-top:0.75rem;">
+                        <button type="button" class="btn btn-success" onclick="closeSettingsAfterZakat()">تم</button>
                     </div>
                 </div>
             </div>
@@ -5109,7 +5145,9 @@ window.HPOS_FR = /*BEGIN*/{
                 getZakatVisibility: () => ipcRenderer.invoke('storage:getZakatVisibility'),
                 setZakatDay: (date, setAside) => ipcRenderer.invoke('storage:setZakatDay', date, setAside),
                 getZakatSetAsideDates: () => ipcRenderer.invoke('storage:getZakatSetAsideDates'),
-                getZakatDaysHistory: () => ipcRenderer.invoke('storage:getZakatDaysHistory'),
+                getZakatDaysHistory: (year) => ipcRenderer.invoke('storage:getZakatDaysHistory', year),
+                getZakatYears: () => ipcRenderer.invoke('storage:getZakatYears'),
+                getZakatRemaining: (from, to) => ipcRenderer.invoke('storage:getZakatRemaining', from, to),
                 addCategory: (name, price, nameFr) => ipcRenderer.invoke('storage:addCategory', name, price, nameFr),
                 updateCategory: (id, name, price, nameFr) => ipcRenderer.invoke('storage:updateCategory', id, name, price, nameFr),
                 toggleCategory: (id, active) => ipcRenderer.invoke('storage:toggleCategory', id, active),
@@ -6814,6 +6852,12 @@ window.HPOS_FR = /*BEGIN*/{
             };
             const ro = new ResizeObserver((entries) => entries.forEach(e => apply(e.target)));
             document.querySelectorAll('.sticky-head').forEach(head => { apply(head); ro.observe(head); });
+            // height of the fixed cash bar, so the month totals row sits right above it
+            const bar = document.querySelector('.status-bar');
+            if (bar) {
+                const setBar = () => document.documentElement.style.setProperty('--cashbar-h', bar.offsetHeight + 'px');
+                setBar(); new ResizeObserver(setBar).observe(bar);
+            }
         }
 
         function initLedgerNavs() {
@@ -6833,7 +6877,6 @@ window.HPOS_FR = /*BEGIN*/{
                 const summaries = await api.storage.getDailySummariesWithDetails(0, await sellerLedgerNav.getRange());
                 const zakatVis = await api.storage.getZakatVisibility();
                 const showZakat = zakatVis.zakat_visible_sales_ledger;
-                const zakatAside = showZakat ? await loadZakatAsideDates() : null;
                 
                 const ledgerTbody = document.getElementById('ledger-tbody');
                 if (!ledgerTbody) return;
@@ -6873,10 +6916,7 @@ window.HPOS_FR = /*BEGIN*/{
                 }
 
                 ledgerTbody.innerHTML = '';
-                if (showZakat) {
-                    const zEl = document.getElementById('total-zakat');
-                    if (zEl) zEl.innerHTML = ltrNum(sumLedgerZakat(summaries));
-                }
+                if (showZakat) fillLedgerZakatFooter('total-zakat', summaries);
 
                 let totals = { tickets: 0, revenue: 0, expenses: 0 };
                 allCategories.forEach(cat => { totals[cat.name] = 0; });
@@ -6910,10 +6950,8 @@ window.HPOS_FR = /*BEGIN*/{
                         totals[cat.name] += count;
                     });
                     
-                    // Zakat is informational only — based on collected money, not on
-                    // this day's revenue. The column is shown here as a reminder cell.
-                    // The actual Zakat values appear in the collection history view.
-                    const zakatNote = showZakat ? zakatCellHtml(summary.date, summary.revenue, zakatAside) : '';
+                    // Zakat = 2.5% of this day's income (informational; set aside in Settings → Zakat)
+                    const zakatNote = showZakat ? zakatCellHtml(summary.date, summary.revenue) : '';
 
                     rowHTML += `
                         <td>${summary.total_tickets || ''}</td>
@@ -7057,7 +7095,8 @@ window.HPOS_FR = /*BEGIN*/{
         function onModalEdit(e) {
             if (!e.isTrusted) return;
             const el = e.target;
-            if (!el || !el.closest || el.closest('.toggle-switch') || el.type === 'file') return;
+            // [data-autosave]: parts that save by themselves (e.g. zakat set-aside ticks)
+            if (!el || !el.closest || el.closest('.toggle-switch') || el.closest('[data-autosave]') || el.type === 'file') return;
             const modal = el.closest('.modal');
             if (modal && MODAL_X_ONLY_IDS.has(modal.id) && !UNSAVED_IGNORE_IDS.has(modal.id)) dirtyModals.add(modal.id);
         }
@@ -8537,7 +8576,6 @@ window.HPOS_FR = /*BEGIN*/{
                 const summaries = await api.storage.getDailySummariesWithDetails(0, await adminLedgerNav.getRange());
                 const zakatVis = await api.storage.getZakatVisibility();
                 const showZakat = zakatVis.zakat_visible_admin_ledger;
-                const zakatAside = showZakat ? await loadZakatAsideDates() : null;
                 
                 const ledgerTbody = document.getElementById('admin-ledger-tbody');
                 if (!ledgerTbody) return;
@@ -8574,10 +8612,7 @@ window.HPOS_FR = /*BEGIN*/{
                 }
 
                 ledgerTbody.innerHTML = '';
-                if (showZakat) {
-                    const zEl = document.getElementById('admin-total-zakat');
-                    if (zEl) zEl.innerHTML = ltrNum(sumLedgerZakat(summaries));
-                }
+                if (showZakat) fillLedgerZakatFooter('admin-total-zakat', summaries);
                 let totals = { tickets: 0, revenue: 0, expenses: 0 };
                 allCategories.forEach(cat => { totals[cat.name] = 0; });
 
@@ -8608,7 +8643,7 @@ window.HPOS_FR = /*BEGIN*/{
                         totals[cat.name] += count;
                     });
 
-                    const zakatNote = showZakat ? zakatCellHtml(summary.date, summary.revenue, zakatAside) : '';
+                    const zakatNote = showZakat ? zakatCellHtml(summary.date, summary.revenue) : '';
                     
                     rowHTML += `
                         <td>${summary.total_tickets || ''}</td>
@@ -9333,33 +9368,37 @@ window.HPOS_FR = /*BEGIN*/{
             return Math.round(summaries.reduce((a, row) => a + zakatOf(row.revenue || 0), 0) * 100) / 100;
         }
 
-        function zakatCellHtml(date, income, asideSet) {
+        // Daily tables: the day's zakat amount only (it is set aside in Settings → Zakat).
+        function zakatCellHtml(date, income) {
             if (!income || income <= 0) return '<td style="color:#9ca3af;">—</td>';
-            const checked = !!asideSet[date];
-            const color = checked ? '#059669' : '#92400e';
-            return `<td onclick="event.stopPropagation()">
-                <label style="display:inline-flex; align-items:center; gap:0.4rem; cursor:pointer; font-weight:600; color:${color};" title="تم إفراز زكاة هذا اليوم">
-                    <input type="checkbox" data-date="${date}" ${checked ? 'checked' : ''}
-                           onchange="toggleDayZakat(this)" style="width:auto; margin:0; cursor:pointer;">
-                    ${ltrNum(zakatOf(income))}
-                </label></td>`;
+            return `<td style="font-weight:600; color:#92400e;">${ltrNum(zakatOf(income))}</td>`;
+        }
+
+        // Monthly total of the zakat column, with what is still not set aside.
+        async function fillLedgerZakatFooter(elId, summaries) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const total = sumLedgerZakat(summaries);
+            el.innerHTML = ltrNum(total);
+            const dates = summaries.map(s => s.date).sort();
+            if (!dates.length || !(total > 0)) return;
+            try {
+                const left = await api.storage.getZakatRemaining(dates[0], dates[dates.length - 1]);
+                el.innerHTML = `${ltrNum(total)}<div style="font-size:0.75rem; font-weight:600; color:${left > 0 ? '#dc2626' : '#059669'};">${left > 0 ? 'لم يُفرز ' + formatMoney(left) : 'أُفرزت كلها'}</div>`;
+            } catch (_) {}
         }
 
         // fromSettings = true when ticked inside the Settings list: the ledgers behind
         // it are then refreshed so their checkboxes match.
-        async function toggleDayZakat(checkbox, fromSettings = false) {
+        // Settings → Zakat: tick a past day once its zakat is set aside (saved at once).
+        async function toggleDayZakat(checkbox) {
             const date = checkbox.dataset.date;
             const want = checkbox.checked;
             checkbox.disabled = true;
             try {
-                await api.storage.setZakatDay(date, want);
-                if (checkbox.parentElement && checkbox.parentElement.tagName === 'LABEL') {
-                    checkbox.parentElement.style.color = want ? '#059669' : '#92400e';
-                }
-                if (fromSettings) {
-                    await Promise.all([updateDailyLedger(), loadAdminDailyLedger()]);
-                }
-                await loadZakatHistory(); // keeps the Settings list and its totals in sync
+                const res = await api.storage.setZakatDay(date, want);
+                if (res && res.success === false) { checkbox.checked = !want; showToast(res.error || 'تعذّر الحفظ', 'error'); return; }
+                await Promise.all([loadZakatHistory(), updateDailyLedger(), loadAdminDailyLedger()]);
             } catch (error) {
                 console.error('Failed to update zakat:', error);
                 checkbox.checked = !want;
@@ -9369,39 +9408,76 @@ window.HPOS_FR = /*BEGIN*/{
             }
         }
 
+        function closeSettingsAfterZakat() {
+            const modal = document.getElementById('settings-modal');
+            if (modal) closeModalViaDismiss(modal);
+        }
+
         async function loadZakatHistory() {
             const container = document.getElementById('zakat-history-container');
+            const yearBox = document.getElementById('zakat-year-container');
+            const yearSel = document.getElementById('zakat-year');
             if (!container) return;
+            const r2 = (n) => Math.round(n * 100) / 100;
             try {
-                const rows = await api.storage.getZakatDaysHistory();
-                if (!rows || rows.length === 0) {
-                    container.innerHTML = '<div style="padding:1rem; text-align:center; color:#6b7280; font-size:0.85rem;">لا توجد مبيعات مسجّلة بعد.</div>';
+                // Years with sales; the current one first
+                if (yearSel) {
+                    const years = await api.storage.getZakatYears();
+                    const now = String(new Date().getFullYear());
+                    if (!years.includes(now)) years.unshift(now);
+                    const keep = yearSel.value || now;
+                    yearSel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+                    yearSel.value = years.includes(keep) ? keep : now;
+                }
+                const year = yearSel ? yearSel.value : null;
+                const rows = await api.storage.getZakatDaysHistory(year);
+                // Year table: one line per month
+                if (yearBox) {
+                    const months = {};
+                    rows.forEach(r => {
+                        const m = r.date.slice(0, 7);
+                        const x = months[m] = months[m] || { days: 0, zakat: 0, aside: 0, left: 0, daysLeft: 0 };
+                        x.days++; x.zakat += r.zakat; x.aside += Math.min(r.aside, r.zakat); x.left += r.remaining; if (r.remaining > 0) x.daysLeft++;
+                    });
+                    const keys = Object.keys(months).sort();
+                    const tot = keys.reduce((a, k) => ({ days: a.days + months[k].days, zakat: a.zakat + months[k].zakat, aside: a.aside + months[k].aside, left: a.left + months[k].left, daysLeft: a.daysLeft + months[k].daysLeft }), { days: 0, zakat: 0, aside: 0, left: 0, daysLeft: 0 });
+                    const name = (m) => { try { return new Date(m + '-15T12:00:00Z').toLocaleDateString('ar-MA', { month: 'long' }); } catch (_) { return m; } };
+                    const td = (v, s = '') => `<td style="padding:0.35rem 0.5rem; border-bottom:1px solid #f0f0f0; ${s}">${v}</td>`;
+                    const line = (label, x, bold) => `<tr style="${bold ? 'font-weight:700; background:#fef3c7;' : ''}">${td(label)}${td(x.days)}${td(formatMoney(r2(x.zakat)))}${td(formatMoney(r2(x.aside)), 'color:#059669;')}${td(x.left > 0 ? formatMoney(r2(x.left)) : '—', 'color:#dc2626;')}${td(x.daysLeft || '—')}</tr>`;
+                    yearBox.innerHTML = keys.length ? `<table style="width:100%; border-collapse:collapse; font-size:0.85rem;">
+                        <thead><tr style="background:#f9fafb;">${['الشهر', 'أيام البيع', 'الزكاة', 'أُفرز', 'المتبقي', 'أيام متبقية'].map(h => `<th style="padding:0.35rem 0.5rem; text-align:right;">${h}</th>`).join('')}</tr></thead>
+                        <tbody>${keys.map(k => line(name(k), months[k])).join('')}${line('مجموع ' + year, tot, true)}</tbody></table>`
+                        : '<div style="padding:0.75rem; text-align:center; color:#6b7280; font-size:0.85rem;">لا توجد مبيعات في هذه السنة.</div>';
+                }
+                // Day list (by default only the days still to set aside)
+                const onlyLeft = (document.getElementById('zakat-only-left') || {}).checked;
+                const list = onlyLeft ? rows.filter(r => r.remaining > 0) : rows;
+                if (!list.length) {
+                    container.innerHTML = `<div style="padding:1rem; text-align:center; color:#059669; font-size:0.85rem;">${rows.length ? '✅ أُفرزت زكاة كل أيام هذه السنة.' : 'لا توجد مبيعات مسجّلة بعد.'}</div>`;
                     return;
                 }
-                let totalZakat = 0;
-                let totalSetAside = 0;
-                const items = rows.map(r => {
+                container.innerHTML = list.map(r => {
                     let disp = r.date;
-                    try { disp = new Date(r.date).toLocaleDateString('ar-MA'); } catch (_) {}
-                    totalZakat += r.zakat;
-                    if (r.set_aside) totalSetAside += r.zakat;
-                    const color = r.set_aside ? '#059669' : '#92400e';
+                    try { disp = new Date(r.date + 'T12:00:00Z').toLocaleDateString('ar-MA'); } catch (_) {}
+                    let right;
+                    if (r.today) {
+                        right = `<span style="color:#6b7280; font-weight:600;">${formatMoney(r.zakat)} · يُفرز غداً</span>`;
+                    } else if (r.status === 'partial') {
+                        // ticked, then the day's zakat grew: tick again to set aside the rest
+                        right = `<label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;font-weight:600;color:#dc2626;">
+                            <input type="checkbox" data-date="${r.date}" onchange="toggleDayZakat(this)" style="width:auto;margin:0;cursor:pointer;">
+                            أُفرز ${formatMoney(r.aside)} · الباقي ${formatMoney(r.remaining)}</label>`;
+                    } else {
+                        const done = r.status === 'done';
+                        right = `<label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;font-weight:600;color:${done ? '#059669' : '#92400e'};">
+                            <input type="checkbox" data-date="${r.date}" ${done ? 'checked' : ''} onchange="toggleDayZakat(this)" style="width:auto;margin:0;cursor:pointer;">
+                            ${formatMoney(r.zakat)}</label>`;
+                    }
                     return `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0.5rem;border-bottom:1px solid #f0f0f0;font-size:0.85rem;">
-                        <span>${disp} — الدخل: ${formatMoney(r.revenue)}</span>
-                        <label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;font-weight:600;color:${color};">
-                            <input type="checkbox" data-date="${r.date}" ${r.set_aside ? 'checked' : ''}
-                                   onchange="toggleDayZakat(this, true)" style="width:auto;margin:0;cursor:pointer;">
-                            ${formatMoney(r.zakat)}
-                        </label>
-                    </div>`;
+                        <span>${disp} — الدخل: ${formatMoney(r.revenue)}</span>${right}</div>`;
                 }).join('');
-                const notAside = totalZakat - totalSetAside;
-                container.innerHTML = `
-                    <div style="background:#fef3c7;padding:0.5rem 0.75rem;border-radius:4px;margin-bottom:0.5rem;font-size:0.85rem;display:flex;justify-content:space-between;">
-                        <span>إجمالي الزكاة: <strong style="color:#92400e;">${formatMoney(Math.round(totalZakat*100)/100)}</strong></span>
-                        <span>لم يُفرز بعد: <strong style="color:#dc2626;">${formatMoney(Math.round(notAside*100)/100)}</strong></span>
-                    </div>${items}`;
             } catch (error) {
+                console.error('Failed to load zakat history:', error);
                 container.innerHTML = '<div style="padding:1rem; color:#dc2626;">خطأ في تحميل سجل الزكاة</div>';
             }
         }
